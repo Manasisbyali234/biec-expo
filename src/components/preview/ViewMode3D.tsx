@@ -288,6 +288,69 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
             mesh.position.set(posX, 25, posZ);
             mesh.castShadow = true;
             mesh.receiveShadow = true;
+          } else if (shape.shapeType === 'polygon' && shape.points && shape.points.length >= 6) {
+            // Render polygon shapes in 3D
+            const points2D: THREE.Vector2[] = [];
+            for (let i = 0; i < shape.points.length; i += 2) {
+              points2D.push(new THREE.Vector2(shape.points[i], shape.points[i + 1]));
+            }
+            
+            // Create extruded polygon
+            const polygonShape = new THREE.Shape(points2D);
+            const extrudeSettings = {
+              depth: 10,
+              bevelEnabled: false
+            };
+            
+            const polygonGeometry = new THREE.ExtrudeGeometry(polygonShape, extrudeSettings);
+            
+            // Parse color from shape.fill or use default
+            let color = 0x888888;
+            if (shape.fill && shape.fill.startsWith('#')) {
+              color = parseInt(shape.fill.replace('#', '0x'));
+            }
+            
+            const polygonMaterial = new THREE.MeshStandardMaterial({
+              color: color,
+              roughness: 0.7,
+              metalness: 0.1,
+              transparent: true,
+              opacity: 0.8
+            });
+            
+            mesh = new THREE.Mesh(polygonGeometry, polygonMaterial);
+            mesh.position.set(posX, 5, posZ);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            
+            // Add label if available
+            if (shape.customProperties?.hallName) {
+              const canvas = document.createElement('canvas');
+              const context = canvas.getContext('2d');
+              if (context) {
+                canvas.width = 256;
+                canvas.height = 64;
+                context.fillStyle = '#ffffff';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.fillStyle = '#333333';
+                context.font = 'bold 24px Arial';
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(shape.customProperties.hallName, canvas.width / 2, canvas.height / 2);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                const labelMaterial = new THREE.MeshBasicMaterial({ 
+                  map: texture, 
+                  transparent: true,
+                  side: THREE.DoubleSide
+                });
+                const labelGeometry = new THREE.PlaneGeometry(shape.width * 0.5, shape.width * 0.125);
+                const labelMesh = new THREE.Mesh(labelGeometry, labelMaterial);
+                labelMesh.position.set(0, 15, 0);
+                labelMesh.rotation.x = -Math.PI / 2;
+                mesh.add(labelMesh);
+              }
+            }
           } else if (shape.shapeType === 'line') {
             // ExpofP-style lines
             const points = [];

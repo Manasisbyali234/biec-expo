@@ -212,7 +212,7 @@ const BoothProperties: React.FC<{ element: BoothElement }> = ({ element }) => {
             className="w-full px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500" 
           >
             <option value="available">Available</option>
-            <option value="reserved">Reserved</option>
+            <option value="reserved">On Hold</option>
             <option value="sold">Sold</option>
           </select>
         </div>

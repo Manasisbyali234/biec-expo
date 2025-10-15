@@ -226,12 +226,7 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
               strokeWidth={1}
             />
 
-            {/* Background image (if any), drawn on top of white background */}
-            {backgroundImage && (
-              <BackgroundImage
-                settings={backgroundImage}
-              />
-            )}
+            {/* Background image removed - only showing polygons */}
             
             {/* Grid */}
             {grid.enabled && (

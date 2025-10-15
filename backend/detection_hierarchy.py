@@ -250,6 +250,88 @@ def _detect_sub_booths_in_rect(x, y, w, h, blue_lines):
         print(f"Error in _detect_sub_booths_in_rect: {e}")
         return []
 
+def detect_halls_from_colored_regions(image_path: str, min_area: int = 1000) -> List[Dict[str, Any]]:
+    """
+    Detect halls from colored regions in the image.
+    Each distinct colored region is considered a hall.
+
+    Args:
+        image_path: Path to input image
+        min_area: Minimum contour area to consider
+
+    Returns:
+        List of hall dicts: {"id", "name", "polygon": [[x,y], ...]}
+    """
+    try:
+        image = cv2.imread(image_path)
+        if image is None:
+            return []
+
+        # Convert to HSV for better color segmentation
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+
+        # Define color ranges for detection (all regions get unique colors)
+        color_ranges = [
+            {"name": "Hall", "lower": [0, 50, 50], "upper": [10, 255, 255]},
+            {"name": "Hall", "lower": [170, 50, 50], "upper": [180, 255, 255]},
+            {"name": "Hall", "lower": [40, 50, 50], "upper": [80, 255, 255]},
+            {"name": "Hall", "lower": [90, 50, 50], "upper": [130, 255, 255]},
+            {"name": "Hall", "lower": [20, 50, 50], "upper": [40, 255, 255]},
+            {"name": "Hall", "lower": [130, 50, 50], "upper": [160, 255, 255]},
+            {"name": "Hall", "lower": [5, 50, 50], "upper": [20, 255, 255]},
+        ]
+
+        # Unique colors for each detected hall
+        hall_colors = [
+            "#dc2626", "#16a34a", "#2563eb", "#eab308", "#9333ea", "#ea580c", "#06b6d4",
+            "#ec4899", "#84cc16", "#f59e0b", "#8b5cf6", "#ef4444", "#10b981", "#3b82f6"
+        ]
+
+        halls = []
+        hall_id = 0
+
+        for color_range in color_ranges:
+            lower = np.array(color_range["lower"])
+            upper = np.array(color_range["upper"])
+            mask = cv2.inRange(hsv, lower, upper)
+
+            # Clean up the mask
+            kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+
+            # Find contours
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)  # Use NONE for exact shape
+
+            for contour in contours:
+                area = cv2.contourArea(contour)
+                if area >= min_area:
+                    # Use the full contour for exact shape (no approximation)
+                    polygon = []
+                    for point in contour:
+                        x, y = point[0]
+                        polygon.append([int(x), int(y)])
+
+                    # Ensure it's a closed polygon
+                    if len(polygon) > 2 and polygon[0] != polygon[-1]:
+                        polygon.append(polygon[0])
+
+                    if len(polygon) >= 4:  # At least triangle + close
+                        color = hall_colors[hall_id % len(hall_colors)]  # Assign unique color
+                        halls.append({
+                            "id": f"hall-{hall_id + 1}",
+                            "name": f"Hall {hall_id + 1}",
+                            "polygon": polygon,
+                            "color": color
+                        })
+                        hall_id += 1
+
+        return halls
+
+    except Exception as e:
+        print(f"Error in detect_halls_from_colored_regions: {e}")
+        return []
+
 def draw_overlay_with_hierarchy(image_path: str, rects: List[Dict], out_path: str) -> bool:
     """
     Draw hierarchical rectangles with distinct styles for parents vs children.

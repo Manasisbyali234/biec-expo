@@ -412,6 +412,33 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
             />
           </>
         );
+      case 'polygon':
+        return (
+          <>
+            <Line
+              points={shape.points || []}
+              closed={true}
+              fill={shape.fill}
+              stroke={shape.stroke}
+              strokeWidth={shape.strokeWidth}
+              lineCap="round"
+              lineJoin="round"
+            />
+            {shape.customProperties?.hallName && shape.width > 50 && shape.height > 30 && (
+              <Text
+                x={shape.width / 2}
+                y={shape.height / 2}
+                text={shape.customProperties.hallName}
+                fontSize={Math.min(shape.width * 0.1, shape.height * 0.1, 16)}
+                fontFamily="Arial"
+                fontStyle="bold"
+                fill="#333"
+                align="center"
+                width={shape.width}
+              />
+            )}
+          </>
+        );
       case 'line':
       case 'arrow':
         return (

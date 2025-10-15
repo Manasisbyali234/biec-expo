@@ -43,7 +43,7 @@ interface CanvasStore extends CanvasState {
   setGrid: (enabled: boolean, size?: number, snap?: boolean, opacity?: number) => void;
   
   // Background Image Actions
-  setBackgroundImage: (settings: BackgroundImageSettings) => void;
+  setBackgroundImage: (settings?: BackgroundImageSettings | null) => void;
   updateBackgroundImage: (updates: Partial<BackgroundImageSettings>) => void;
   removeBackgroundImage: () => void;
   
@@ -531,6 +531,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
     set((currentState): CanvasStore => ({
       ...currentState,
       ...state,
+      backgroundImage: state.backgroundImage || currentState.backgroundImage,
       history: {
         past: [],
         future: []

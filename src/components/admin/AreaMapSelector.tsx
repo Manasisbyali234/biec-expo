@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '../icons/FontAwesomeIcon';
 import { useCanvasStore } from '../../store/canvasStore';
 import { useAuthStore } from '../../store/authStore';
 import { AreaSelector } from './AreaSelector';
-import { areaMapAPI } from '../../services/api';
+import { areaMapAPI, hallAPI, floorPlanAPI } from '../../services/api';
 
 interface AreaMap {
   id: string;
@@ -17,11 +17,13 @@ interface AreaMap {
 interface AreaMapSelectorProps {
   onMapSelected: (map: AreaMap) => void;
   selectedMapId?: string;
+  onHallsDetected?: (halls: any[]) => void;
 }
 
-export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({ 
-  onMapSelected, 
-  selectedMapId 
+export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
+  onMapSelected,
+  selectedMapId,
+  onHallsDetected
 }) => {
   const [areaMaps, setAreaMaps] = useState<AreaMap[]>([]);
   const [loading, setLoading] = useState(false);
@@ -155,7 +157,72 @@ export const AreaMapSelector: React.FC<AreaMapSelectorProps> = ({
         const updatedMaps = [...areaMaps, newMap];
         setAreaMaps(updatedMaps);
         localStorage.setItem('areaMaps', JSON.stringify(updatedMaps));
-        
+
+        // Detect halls from the uploaded image
+        try {
+          const hallDetectionResult = await hallAPI.detectHallsFromUpload(result.data.filename);
+          if (hallDetectionResult.success && hallDetectionResult.data.halls) {
+            const detectedHalls = hallDetectionResult.data.halls;
+
+            console.log(`Detected halls:`, detectedHalls);
+            // Save detected halls to database
+            const savedHalls = [];
+            for (const hall of detectedHalls) {
+              try {
+                console.log(`Creating hall: ${hall.name}, id: ${hall.id}`);
+                const saveResult = await hallAPI.createHall({
+                  name: hall.name,
+                  polygon: hall.polygon,
+                  color: hall.color,
+                  public: true // Make halls public by default
+                });
+                console.log(`Hall creation result:`, saveResult);
+                if (saveResult.success) {
+                  const savedHall = saveResult.data.hall;
+                  console.log(`Saved hall data:`, savedHall);
+                  savedHalls.push(savedHall);
+
+                  // Create an in-house floorplan for this hall
+                  try {
+                    console.log(`Creating floorplan with hall_id: ${savedHall.id}`);
+                    const floorplanResult = await floorPlanAPI.createFloorPlan({
+                      name: `${hall.name} - In-House Layout`,
+                      description: `Internal floorplan for ${hall.name}`,
+                      hall_id: savedHall.id,
+                      status: 'draft'
+                    });
+                    if (floorplanResult.success) {
+                      console.log(`Created in-house floorplan for hall: ${hall.name}`);
+                    } else {
+                      console.error(`Failed to create floorplan for hall ${hall.name}:`, floorplanResult.data);
+                    }
+                  } catch (floorplanError) {
+                    console.error(`Error creating floorplan for hall ${hall.name}:`, floorplanError);
+                  }
+
+                  console.log(`Saved hall: ${hall.name}`);
+                } else {
+                  console.error(`Failed to save hall ${hall.name}:`, saveResult.data);
+                }
+              } catch (saveError) {
+                console.error(`Error saving hall ${hall.name}:`, saveError);
+              }
+            }
+
+            // Notify parent component about detected halls
+            if (onHallsDetected && savedHalls.length > 0) {
+              onHallsDetected(savedHalls);
+            }
+
+            console.log(`Detected and saved ${savedHalls.length} halls from uploaded image`);
+          } else {
+            console.log('No halls detected in uploaded image');
+          }
+        } catch (detectionError) {
+          console.error('Hall detection failed:', detectionError);
+          // Don't fail the upload if hall detection fails
+        }
+
         handleMapSelect(newMap);
         setShowUpload(false);
         setUploadFile(null);

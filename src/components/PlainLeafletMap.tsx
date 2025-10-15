@@ -75,7 +75,7 @@ function buildTransform(map: L.Map, imageBounds?: [[number, number], [number, nu
 }
 
 export interface PlainLeafletMapProps {
-  drawBooths: (ctx: CanvasRenderingContext2D, transform: any) => void;
+  drawBooths: (ctx: CanvasRenderingContext2D, transform: any, halls?: { id: string; name: string; polygon: [number, number][]; color?: string }[]) => void;
   imageBounds?: [[number, number], [number, number]];
   center?: [number, number];
   zoom?: number;
@@ -85,6 +85,13 @@ export interface PlainLeafletMapProps {
   onHallClick?: (hall: { id: string; name: string; polygon: [number, number][]; color?: string }) => void;
   enableDrawPolygon?: boolean;
   onPolygonComplete?: (polygon: [number, number][]) => void;
+  // Editing mode props
+  isEditingMode?: boolean;
+  selectedBoothId?: string | null;
+  selectedHallId?: string | null;
+  onBoothSelect?: (boothId: string) => void;
+  onHallSelect?: (hallId: string) => void;
+  onAddBooth?: (x: number, y: number) => void;
 }
 
 const PlainLeafletMap: React.FC<PlainLeafletMapProps> = ({
@@ -98,188 +105,318 @@ const PlainLeafletMap: React.FC<PlainLeafletMapProps> = ({
   onHallClick,
   enableDrawPolygon,
   onPolygonComplete,
+  isEditingMode = false,
+  selectedBoothId,
+  selectedHallId,
+  onBoothSelect,
+  onHallSelect,
+  onAddBooth,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const cleanupTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
 
-    // Clear any existing map instance
+    // Clear any pending cleanup
+    if (cleanupTimeoutRef.current) {
+      clearTimeout(cleanupTimeoutRef.current);
+      cleanupTimeoutRef.current = null;
+    }
+
+    // Clear any existing map instance with proper cleanup
     if (mapRef.current) {
-      mapRef.current.remove();
+      try {
+        mapRef.current.off();
+        mapRef.current.remove();
+      } catch (e) {
+        console.warn('Error removing map:', e);
+      }
       mapRef.current = null;
     }
 
-    // Init map
-    const map = L.map(containerRef.current, {
-      center,
-      zoom,
-      zoomControl: true,
-    });
-    mapRef.current = map;
+    // Small delay to ensure DOM is ready
+    cleanupTimeoutRef.current = setTimeout(() => {
+      if (!containerRef.current) return;
 
-    // Base layer - Standard OpenStreetMap tiles
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    // Optional hall polygons layer first so canvas sits above
-    let hallLayer: L.LayerGroup | null = null;
-    if (halls && halls.length) {
-      hallLayer = L.layerGroup();
-      const allPoints: L.LatLngExpression[] = [];
-      halls.forEach((h) => {
-        const poly = L.polygon(h.polygon, {
-          color: h.color || '#1d4ed8',
-          weight: 2,
-          fillOpacity: 0.2,
-        }).on('click', () => onHallClick && onHallClick(h))
-          .bindTooltip(h.name, { permanent: false, direction: 'top' });
-        (hallLayer as L.LayerGroup).addLayer(poly);
-        // collect points to fit bounds
-        h.polygon.forEach(([lat, lng]) => allPoints.push([lat, lng]));
+      // Init map
+      const map = L.map(containerRef.current, {
+        center,
+        zoom,
+        zoomControl: true,
+        doubleClickZoom: false,
       });
-      hallLayer.addTo(map);
-      // Auto-zoom to show all halls
-      if (allPoints.length) {
-        try {
-          const b = L.latLngBounds(allPoints as any);
-          map.fitBounds(b, { padding: [20, 20] });
-        } catch {}
-      }
-    }
+      mapRef.current = map;
 
-    // Canvas overlay in overlay pane
-    const canvas = L.DomUtil.create('canvas', 'leaflet-custom-canvas') as HTMLCanvasElement;
-    const size = map.getSize();
-    canvas.width = size.x;
-    canvas.height = size.y;
-    canvas.style.position = 'absolute';
-    canvas.style.top = '0';
-    canvas.style.left = '0';
-    canvas.style.pointerEvents = onBoothHover || onBoothClick ? 'auto' : 'none';
-    map.getPanes().overlayPane.appendChild(canvas);
-    canvasRef.current = canvas;
+      // Base layer - Carto Light (No labels)
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
+        subdomains: 'abcd',
+        maxZoom: 20
+      }).addTo(map);
 
-    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+      // Labels layer - Carto Labels only
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 20,
+        pane: 'shadowPane' // Place labels above base but below overlays
+      }).addTo(map);
 
-    const getBoothAtPoint = (e: MouseEvent) => {
-      if (!canvas) return null;
-      const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const boothBounds = (canvas as any).boothBounds || [];
-      for (const bounds of boothBounds) {
-        if (x >= bounds.x && x <= bounds.x + bounds.width &&
-            y >= bounds.y && y <= bounds.y + bounds.height) {
-          return bounds.element;
+      // Optional hall polygons layer for bounds fitting only (rendered on canvas)
+      let hallLayer: L.LayerGroup | null = null;
+      if (halls && halls.length) {
+        hallLayer = L.layerGroup();
+        const allPoints: L.LatLngExpression[] = [];
+        halls.forEach((h) => {
+          // Invisible polygon just for bounds
+          const poly = L.polygon(h.polygon, {
+            color: 'transparent',
+            weight: 0,
+            fillOpacity: 0,
+          });
+          (hallLayer as L.LayerGroup).addLayer(poly);
+          // collect points to fit bounds
+          h.polygon.forEach(([lat, lng]) => allPoints.push([lat, lng]));
+        });
+        hallLayer.addTo(map);
+        // Auto-zoom to show all halls
+        if (allPoints.length) {
+          try {
+            const b = L.latLngBounds(allPoints as any);
+            map.fitBounds(b, { padding: [20, 20] });
+          } catch {}
         }
       }
-      return null;
-    };
 
-    const handleClick = (e: MouseEvent) => {
-      const booth = getBoothAtPoint(e);
-      if (booth && onBoothClick) {
-        onBoothClick(booth);
-      }
-    };
+      // Canvas overlay in overlay pane
+      const canvas = L.DomUtil.create('canvas', 'leaflet-custom-canvas') as HTMLCanvasElement;
+      const size = map.getSize();
+      canvas.width = size.x;
+      canvas.height = size.y;
+      canvas.style.position = 'absolute';
+      canvas.style.top = '0';
+      canvas.style.left = '0';
+      canvas.style.pointerEvents = onBoothHover || onBoothClick || onHallClick ? 'auto' : 'none';
+      map.getPanes().overlayPane.appendChild(canvas);
+      canvasRef.current = canvas;
 
-    const handleMouseMove = (e: MouseEvent) => {
-      const booth = getBoothAtPoint(e);
+      const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+
+      const getBoothAtPoint = (e: MouseEvent) => {
+        if (!canvas) return null;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const boothBounds = (canvas as any).boothBounds || [];
+        for (const bounds of boothBounds) {
+          if (x >= bounds.x && x <= bounds.x + bounds.width &&
+              y >= bounds.y && y <= bounds.y + bounds.height) {
+            return bounds.element;
+          }
+        }
+        return null;
+      };
+
+      const getHallAtPoint = (e: MouseEvent) => {
+        if (!canvas) return null;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const hallBounds = (canvas as any).hallBounds || [];
+        for (const bounds of hallBounds) {
+          if (x >= bounds.x && x <= bounds.x + bounds.width &&
+              y >= bounds.y && y <= bounds.y + bounds.height) {
+            return bounds.element;
+          }
+        }
+        return null;
+      };
+
+      const handleClick = (e: MouseEvent) => {
+        if (isEditingMode) {
+          // In editing mode, handle selection
+          const hall = getHallAtPoint(e);
+          if (hall && onHallSelect) {
+            onHallSelect(hall.id);
+            return;
+          }
+          const booth = getBoothAtPoint(e);
+          if (booth && onBoothSelect) {
+            onBoothSelect(booth.id);
+          }
+        } else {
+          // Normal mode
+          const hall = getHallAtPoint(e);
+          if (hall && onHallClick) {
+            onHallClick(hall);
+            return;
+          }
+          const booth = getBoothAtPoint(e);
+          if (booth && onBoothClick) {
+            onBoothClick(booth);
+          }
+        }
+      };
+
+      const handleMouseMove = (e: MouseEvent) => {
+        const booth = getBoothAtPoint(e);
+        if (onBoothHover) {
+          onBoothHover(booth);
+        }
+      };
+
+      const handleMouseOut = () => {
+        if (onBoothHover) {
+          onBoothHover(null);
+        }
+      };
+
+      if (onBoothClick || onHallClick) canvas.addEventListener('click', handleClick);
       if (onBoothHover) {
-        onBoothHover(booth);
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('mouseout', handleMouseOut);
       }
-    };
 
-    const handleMouseOut = () => {
-      if (onBoothHover) {
-        onBoothHover(null);
+      const redraw = () => {
+        try {
+          if (!mapRef.current || !canvasRef.current) return;
+          const sz = mapRef.current.getSize();
+          canvasRef.current.width = sz.x;
+          canvasRef.current.height = sz.y;
+          ctx.clearRect(0, 0, sz.x, sz.y);
+          const transform = buildTransform(mapRef.current, imageBounds);
+          drawBooths(ctx, transform, halls);
+        } catch (e) {
+          console.warn('Error during redraw:', e);
+        }
+      };
+
+      map.on('move', redraw);
+      map.on('zoom', redraw);
+      map.on('resize', redraw);
+
+      // Drag-and-drop for adding new booths in editing mode
+      let isDragging = false;
+      let dragStartPoint: L.Point | null = null;
+      let dragEndPoint: L.Point | null = null;
+
+      const handleMouseDown = (e: MouseEvent) => {
+        if (!isEditingMode || !onAddBooth) return;
+
+        // Only start drag if not clicking on existing booth/hall
+        const hall = getHallAtPoint(e);
+        const booth = getBoothAtPoint(e);
+        if (hall || booth) return;
+
+        const rect = canvas.getBoundingClientRect();
+        dragStartPoint = L.point(e.clientX - rect.left, e.clientY - rect.top);
+        isDragging = true;
+        e.preventDefault();
+      };
+
+      const handleMouseUp = (e: MouseEvent) => {
+        if (!isDragging || !dragStartPoint || !onAddBooth) return;
+
+        const rect = canvas.getBoundingClientRect();
+        dragEndPoint = L.point(e.clientX - rect.left, e.clientY - rect.top);
+
+       // Convert to relative coordinates within the canvas
+       const canvasSize = { width: canvas.width, height: canvas.height };
+       const relativeX = dragStartPoint.x / canvasSize.width;
+       const relativeY = dragStartPoint.y / canvasSize.height;
+
+       // Scale to typical canvas coordinates (1200x800 is a common size)
+       const x = relativeX * 1200;
+       const y = relativeY * 800;
+
+       onAddBooth(x, y);
+
+        isDragging = false;
+        dragStartPoint = null;
+        dragEndPoint = null;
+        e.preventDefault();
+      };
+
+      if (isEditingMode && onAddBooth) {
+        canvas.addEventListener('mousedown', handleMouseDown);
+        canvas.addEventListener('mouseup', handleMouseUp);
       }
-    };
 
-    if (onBoothClick) canvas.addEventListener('click', handleClick);
-    if (onBoothHover) {
-      canvas.addEventListener('mousemove', handleMouseMove);
-      canvas.addEventListener('mouseout', handleMouseOut);
-    }
+      // Simple polygon drawing: click to add points, double-click to finish
+      let drawing: L.Polyline | null = null;
+      let drawPoints: L.LatLng[] = [];
 
-    const redraw = () => {
-      if (!mapRef.current || !canvasRef.current) return;
-      const sz = mapRef.current.getSize();
-      canvasRef.current.width = sz.x;
-      canvasRef.current.height = sz.y;
-      ctx.clearRect(0, 0, sz.x, sz.y);
-      const transform = buildTransform(mapRef.current, imageBounds);
-      drawBooths(ctx, transform);
-    };
+      const clickAddPoint = (e: L.LeafletMouseEvent) => {
+        if (!enableDrawPolygon) return;
+        drawPoints.push(e.latlng);
+        if (!drawing) {
+          drawing = L.polyline(drawPoints, { color: '#ef4444', weight: 2 }).addTo(map);
+        } else {
+          drawing.setLatLngs(drawPoints);
+        }
+      };
 
-    map.on('move', redraw);
-    map.on('zoom', redraw);
-    map.on('resize', redraw);
+      const dblClickFinish = () => {
+        if (!enableDrawPolygon) return;
+        if (drawPoints.length >= 3) {
+          const polygonLatLngs = drawPoints.map((p) => [p.lat, p.lng]) as [number, number][];
+          if (onPolygonComplete) onPolygonComplete(polygonLatLngs);
+        }
+        if (drawing) {
+          map.removeLayer(drawing);
+          drawing = null;
+        }
+        drawPoints = [];
+      };
 
-    // Simple polygon drawing: click to add points, double-click to finish
-    let drawing: L.Polyline | null = null;
-    let drawPoints: L.LatLng[] = [];
-
-    const clickAddPoint = (e: L.LeafletMouseEvent) => {
-      if (!enableDrawPolygon) return;
-      drawPoints.push(e.latlng);
-      if (!drawing) {
-        drawing = L.polyline(drawPoints, { color: '#ef4444', weight: 2 }).addTo(map);
-      } else {
-        drawing.setLatLngs(drawPoints);
+      if (enableDrawPolygon) {
+        map.on('click', clickAddPoint);
+        map.on('dblclick', dblClickFinish);
+        map.doubleClickZoom.disable();
       }
-    };
 
-    const dblClickFinish = () => {
-      if (!enableDrawPolygon) return;
-      if (drawPoints.length >= 3) {
-        const polygonLatLngs = drawPoints.map((p) => [p.lat, p.lng]) as [number, number][];
-        if (onPolygonComplete) onPolygonComplete(polygonLatLngs);
-      }
-      if (drawing) {
-        map.removeLayer(drawing);
-        drawing = null;
-      }
-      drawPoints = [];
-    };
-
-    if (enableDrawPolygon) {
-      map.on('click', clickAddPoint);
-      map.on('dblclick', dblClickFinish);
-      map.doubleClickZoom.disable();
-    }
-
-    redraw();
+      redraw();
+    }, 50);
 
     return () => {
-      map.off('move', redraw);
-      map.off('zoom', redraw);
-      map.off('resize', redraw);
-      if (canvas) {
-        canvas.removeEventListener('click', handleClick);
-        canvas.removeEventListener('mousemove', handleMouseMove);
-        canvas.removeEventListener('mouseout', handleMouseOut);
+      if (cleanupTimeoutRef.current) {
+        clearTimeout(cleanupTimeoutRef.current);
+        cleanupTimeoutRef.current = null;
       }
-      if (enableDrawPolygon) {
-        map.off('click', clickAddPoint);
-        map.off('dblclick', dblClickFinish);
-        map.doubleClickZoom.enable();
+      try {
+        map.off('move', redraw);
+        map.off('zoom', redraw);
+        map.off('resize', redraw);
+        if (canvas) {
+          canvas.removeEventListener('click', handleClick);
+          canvas.removeEventListener('mousemove', handleMouseMove);
+          canvas.removeEventListener('mouseout', handleMouseOut);
+          canvas.removeEventListener('mousedown', handleMouseDown);
+          canvas.removeEventListener('mouseup', handleMouseUp);
+        }
+        if (enableDrawPolygon) {
+          map.off('click', clickAddPoint);
+          map.off('dblclick', dblClickFinish);
+          map.doubleClickZoom.enable();
+        }
+        if (canvasRef.current && canvasRef.current.parentNode) {
+          canvasRef.current.parentNode.removeChild(canvasRef.current);
+        }
+        if (hallLayer) {
+          hallLayer.clearLayers();
+          if (map.hasLayer(hallLayer)) {
+            map.removeLayer(hallLayer);
+          }
+        }
+        canvasRef.current = null;
+        map.off();
+        map.remove();
+        mapRef.current = null;
+      } catch (e) {
+        console.warn('Error during map cleanup:', e);
       }
-      if (canvasRef.current && canvasRef.current.parentNode) {
-        canvasRef.current.parentNode.removeChild(canvasRef.current);
-      }
-      if (hallLayer) {
-        hallLayer.clearLayers();
-        map.removeLayer(hallLayer);
-      }
-      canvasRef.current = null;
-      map.remove();
-      mapRef.current = null;
     };
   }, [
     center.toString(),
@@ -288,6 +425,7 @@ const PlainLeafletMap: React.FC<PlainLeafletMapProps> = ({
     drawBooths,
     JSON.stringify(halls || []),
     !!onHallClick,
+    !!onBoothClick,
     enableDrawPolygon,
     !!onPolygonComplete
   ]);

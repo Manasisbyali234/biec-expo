@@ -29,9 +29,9 @@ class User:
         }
 
 class FloorPlan:
-    def __init__(self, name: str, description: str = None, event_id: str = None, 
+    def __init__(self, name: str, description: str = None, event_id: str = None,
                  floor: int = 1, layer: int = 0, state: Dict = None, user_id: str = None,
-                 status: str = 'draft'):
+                 status: str = 'draft', hall_id: str = None):
         self.name = name
         self.description = description
         self.created = datetime.utcnow()
@@ -43,6 +43,7 @@ class FloorPlan:
         self.layer = layer
         self.user_id = user_id  # Track who created the floor plan
         self.status = status  # Status: 'draft', 'active', 'published', 'archived'
+        self.hall_id = hall_id  # Reference to the hall this floorplan belongs to
     
     def _default_state(self) -> Dict:
         return {
@@ -78,7 +79,8 @@ class FloorPlan:
             'floor': self.floor,
             'layer': self.layer,
             'user_id': self.user_id,
-            'status': self.status
+            'status': self.status,
+            'hall_id': self.hall_id
         }
     
     def update_state(self, new_state: Dict):

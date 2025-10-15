@@ -216,7 +216,43 @@ def create_app():
             
         except Exception as e:
             return jsonify({'message': 'Server error', 'error': str(e)}), 500
-    
+
+    @app.route('/detect-halls-from-upload', methods=['POST'])
+    def detect_halls_from_upload():
+        try:
+            data = request.get_json()
+            if not data or 'filename' not in data:
+                return jsonify({'error': 'filename is required'}), 400
+
+            filename = data['filename']
+            file_path = os.path.join(UPLOAD_DIR, filename)
+
+            if not os.path.exists(file_path):
+                return jsonify({'error': 'file not found'}), 400
+
+            # Get image dimensions
+            image = cv2.imread(file_path)
+            if image is None:
+                return jsonify({'error': 'invalid image file'}), 400
+
+            h, w = image.shape[:2]
+
+            # Run hall detection
+            from detection_hierarchy import detect_halls_from_colored_regions
+            halls = detect_halls_from_colored_regions(file_path, min_area=1000)
+            print(f"Detected halls: {halls}")
+
+            return jsonify({
+                'halls': halls,
+                'filename': filename,
+                'imageWidth': w,
+                'imageHeight': h
+            }), 200
+
+        except Exception as e:
+            print(f"Error in detect-halls-from-upload: {e}")
+            return jsonify({'message': 'Server error', 'error': str(e)}), 500
+
     @app.route('/detect-subsections', methods=['POST'])
     def detect_subsections():
         try:

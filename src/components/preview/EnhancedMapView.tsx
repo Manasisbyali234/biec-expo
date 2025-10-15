@@ -385,17 +385,69 @@ export const EnhancedMapView: React.FC<EnhancedMapViewProps> = ({ elements, onBo
     });
     mapRef.current = map;
 
-    // Add CARTO Light basemap
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
+    // Base layer - Carto Light (No labels)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> contributors &copy; <a href="https://carto.com/">CARTO</a>',
       subdomains: 'abcd',
-      maxZoom: 20,
+      maxZoom: 20
     }).addTo(map);
+
+    // Custom Hall Labels
+    const halls = [
+      { name: 'BIEC Hall 1', lat: 12.957, lng: 77.700 },
+      { name: 'BIEC Hall 2', lat: 12.958, lng: 77.701 },
+      { name: 'BIEC Hall 3', lat: 12.959, lng: 77.702 }
+    ];
+
+    halls.forEach(hall => {
+      L.marker([hall.lat, hall.lng], { 
+        icon: L.divIcon({ className: 'invisible-marker', iconSize: [0, 0] }) 
+      })
+      .bindTooltip(hall.name, {
+        permanent: true,
+        direction: 'center',
+        className: 'hall-label'
+      })
+      .addTo(map);
+    });
+
+    // Booth markers
+    const boothMarkers: L.Marker[] = [];
+    const updateBoothMarkers = () => {
+      boothMarkers.forEach(marker => map.removeLayer(marker));
+      boothMarkers.length = 0;
+
+      booths.forEach(booth => {
+        const baseLatLng = L.latLng(12.9715, 77.5945);
+        const scaleFactor = 0.00001;
+        const boothLatLng = L.latLng(
+          baseLatLng.lat + (booth.y - 300) * scaleFactor,
+          baseLatLng.lng + (booth.x - 600) * scaleFactor
+        );
+
+        const marker = L.marker(boothLatLng, {
+          icon: L.divIcon({ className: 'invisible-marker', iconSize: [0, 0] })
+        })
+        .bindTooltip(booth.name || booth.id, {
+          permanent: true,
+          direction: 'center',
+          className: 'booth-label'
+        })
+        .on('click', () => onBoothClick(booth.id))
+        .addTo(map);
+
+        boothMarkers.push(marker);
+      });
+    };
 
     // Add custom canvas layer
     const canvasLayer = new FloorPlanCanvasLayer(booths, is3D, onBoothClick);
     canvasLayerRef.current = canvasLayer;
     canvasLayer.addTo(map);
+    
+    // Initial booth markers
+    updateBoothMarkers();
+    (canvasLayer as any).updateBoothMarkers = updateBoothMarkers;
     
     // Add zoom event listener to redraw on zoom changes
     map.on('zoomend', () => {
@@ -429,6 +481,10 @@ export const EnhancedMapView: React.FC<EnhancedMapViewProps> = ({ elements, onBo
       // Update booths data in canvas layer
       canvasLayerRef.current.booths = booths;
       canvasLayerRef.current._draw();
+      // Update booth markers
+      if ((canvasLayerRef.current as any).updateBoothMarkers) {
+        (canvasLayerRef.current as any).updateBoothMarkers();
+      }
     }
   }, [booths]);
 

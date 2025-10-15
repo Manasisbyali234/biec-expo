@@ -217,8 +217,8 @@ export const Canvas: React.FC = () => {
             height: scaledH,
             rotation: 0,
             draggable: true,
-            fill: '#E8F5E8',
-            stroke: '#4CAF50',
+            fill: '#10b981', // Match available booth color
+            stroke: '#333333',
             strokeWidth: 2,
             layer: 1,
             number: `B-${rect.id || index + 1}`,
@@ -567,8 +567,22 @@ export const Canvas: React.FC = () => {
       return;
     }
 
-    // If clicking on an element (not the stage background), don't interfere with element dragging
+    // Check if clicking on a hall polygon
     if (e.target !== e.target.getStage()) {
+      const clickedElement = elements.find(el => {
+        const node = e.target;
+        return node.attrs?.id === el.id;
+      });
+      
+      if (clickedElement?.customProperties?.isDetectedHall) {
+        const hallId = clickedElement.customProperties.hallId;
+        const hallName = clickedElement.customProperties.hallName;
+        window.dispatchEvent(new CustomEvent('hall-polygon-click', { 
+          detail: { hallId, hallName } 
+        }));
+        return;
+      }
+      
       return; // Let the element handle its own dragging
     }
 
@@ -1488,7 +1502,7 @@ export const Canvas: React.FC = () => {
           {[...elements]
             .filter(element => element.width > 0 && element.height > 0)
             .sort((a, b) => a.layer - b.layer)
-            .slice(0, 50)
+
             .map(element => (
               <ElementRenderer
                 key={element.id}

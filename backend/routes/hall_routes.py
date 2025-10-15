@@ -30,11 +30,13 @@ def get_db():
 @jwt_required()
 def create_hall():
     try:
+        print(f"Create hall request: {request.get_json()}")
         db = get_db()
         data = request.get_json() or {}
         name = data.get('name')
         polygon = data.get('polygon')
         if not name or not polygon:
+            print(f"Missing name or polygon: name={name}, polygon={polygon}")
             return jsonify({'message': 'name and polygon are required'}), 400
 
         hall_doc = {
@@ -47,11 +49,15 @@ def create_hall():
             'last_modified': datetime.utcnow(),
             'public': bool(data.get('public', True)),
         }
+        print(f"Inserting hall doc: {hall_doc}")
         result = db.halls.insert_one(hall_doc)
+        print(f"Insert result: {result.inserted_id}")
         hall_doc['id'] = str(result.inserted_id)
         hall_doc.pop('_id', None)
+        print(f"Returning hall: {hall_doc}")
         return jsonify({'message': 'Hall created', 'hall': hall_doc}), 201
     except Exception as e:
+        print(f"Error creating hall: {e}")
         return jsonify({'message': 'Failed to create hall', 'error': str(e)}), 500
 
 @hall_bp.route('/halls', methods=['GET'])

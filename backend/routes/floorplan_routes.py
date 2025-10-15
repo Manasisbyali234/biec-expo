@@ -62,7 +62,8 @@ def get_floorplans():
                 'floor': fp.get('floor', 1),
                 'layer': fp.get('layer', 0),
                 'user_id': fp.get('user_id'),
-                'status': fp.get('status', 'draft')
+                'status': fp.get('status', 'draft'),
+                'hall_id': fp.get('hall_id')
             }
             
             # Add booth statistics
@@ -108,7 +109,8 @@ def create_floorplan():
             layer=data.get('layer', 0),
             state=data.get('state'),
             user_id=current_user_id,
-            status=data.get('status', 'draft')
+            status=data.get('status', 'draft'),
+            hall_id=data.get('hall_id')
         )
         
         # Insert into database
@@ -123,12 +125,26 @@ def create_floorplan():
             'floor': floorplan.floor,
             'layer': floorplan.layer,
             'user_id': floorplan.user_id,
-            'status': floorplan.status
+            'status': floorplan.status,
+            'hall_id': floorplan.hall_id
         })
-        
+
+        floorplan_id = str(result.inserted_id)
+
+        # If hall_id is provided, add this floorplan to the hall's floorplan_ids
+        if floorplan.hall_id:
+            try:
+                db.halls.update_one(
+                    {'_id': ObjectId(floorplan.hall_id)},
+                    {'$addToSet': {'floorplan_ids': ObjectId(floorplan_id)}}
+                )
+            except Exception as hall_error:
+                print(f"Warning: Failed to update hall floorplan_ids: {hall_error}")
+                # Don't fail the floorplan creation if hall update fails
+
         # Return created floor plan
         fp_data = floorplan.to_dict()
-        fp_data['id'] = str(result.inserted_id)
+        fp_data['id'] = floorplan_id
         
         return jsonify({
             'message': 'Floor plan created successfully',
@@ -227,12 +243,39 @@ def update_floorplan(floorplan_id):
             update_data['layer'] = data['layer']
         if 'status' in data:
             update_data['status'] = data['status']
-        
+        if 'hall_id' in data:
+            update_data['hall_id'] = data['hall_id']
+
         # Update in database
         db.floorplans.update_one(
             {'_id': ObjectId(floorplan_id)},
             {'$set': update_data}
         )
+
+        # Handle hall_id changes
+        old_hall_id = floorplan.get('hall_id')
+        new_hall_id = data.get('hall_id')
+
+        if old_hall_id != new_hall_id:
+            # Remove from old hall
+            if old_hall_id:
+                try:
+                    db.halls.update_one(
+                        {'_id': ObjectId(old_hall_id)},
+                        {'$pull': {'floorplan_ids': ObjectId(floorplan_id)}}
+                    )
+                except Exception as hall_error:
+                    print(f"Warning: Failed to remove floorplan from old hall: {hall_error}")
+
+            # Add to new hall
+            if new_hall_id:
+                try:
+                    db.halls.update_one(
+                        {'_id': ObjectId(new_hall_id)},
+                        {'$addToSet': {'floorplan_ids': ObjectId(floorplan_id)}}
+                    )
+                except Exception as hall_error:
+                    print(f"Warning: Failed to add floorplan to new hall: {hall_error}")
         
         # Get updated floor plan
         updated_floorplan = db.floorplans.find_one({'_id': ObjectId(floorplan_id)})
@@ -249,7 +292,8 @@ def update_floorplan(floorplan_id):
             'floor': updated_floorplan.get('floor', 1),
             'layer': updated_floorplan.get('layer', 0),
             'user_id': updated_floorplan.get('user_id'),
-            'status': updated_floorplan.get('status', 'draft')
+            'status': updated_floorplan.get('status', 'draft'),
+            'hall_id': updated_floorplan.get('hall_id')
         }
         
         return jsonify({
@@ -276,7 +320,19 @@ def delete_floorplan(floorplan_id):
         user = db.users.find_one({'_id': ObjectId(current_user_id)})
         if user.get('role') != 'admin' and floorplan.get('user_id') != current_user_id:
             return jsonify({'message': 'Access denied'}), 403
-        
+
+        # Remove floorplan from hall's floorplan_ids if it belongs to a hall
+        hall_id = floorplan.get('hall_id')
+        if hall_id:
+            try:
+                db.halls.update_one(
+                    {'_id': ObjectId(hall_id)},
+                    {'$pull': {'floorplan_ids': ObjectId(floorplan_id)}}
+                )
+            except Exception as hall_error:
+                print(f"Warning: Failed to remove floorplan from hall: {hall_error}")
+                # Don't fail the deletion if hall update fails
+
         # Delete floor plan
         db.floorplans.delete_one({'_id': ObjectId(floorplan_id)})
         

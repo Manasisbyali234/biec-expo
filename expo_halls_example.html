@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExpoFP Style Exhibition Halls - Leaflet Example</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        #map {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .hall-label {
+            background: rgba(255, 255, 255, 0.9);
+            border: 2px solid #333;
+            border-radius: 4px;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #333;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <script>
+        // Initialize the map
+        const map = L.map('map', {
+            center: [40.7128, -74.0060], // Default center (New York)
+            zoom: 13,
+            zoomControl: true,
+            scrollWheelZoom: true,
+            doubleClickZoom: true,
+            boxZoom: true,
+            keyboard: true,
+            dragging: true,
+            touchZoom: true
+        });
+
+        // Add CARTO Light tiles as basemap
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        // Sample hall coordinates (clean rectangles)
+        // Replace these with your actual GeoJSON booth data
+        const halls = [
+            {
+                name: "Hall 1",
+                coordinates: [
+                    [40.7120, -74.0100], // Bottom-left
+                    [40.7120, -74.0050], // Bottom-right
+                    [40.7150, -74.0050], // Top-right
+                    [40.7150, -74.0100]  // Top-left
+                ],
+                color: '#10b981' // Green
+            },
+            {
+                name: "Hall 2",
+                coordinates: [
+                    [40.7155, -74.0100], // Bottom-left
+                    [40.7155, -74.0050], // Bottom-right
+                    [40.7185, -74.0050], // Top-right
+                    [40.7185, -74.0100]  // Top-left
+                ],
+                color: '#3b82f6' // Blue
+            },
+            {
+                name: "Hall 3",
+                coordinates: [
+                    [40.7190, -74.0100], // Bottom-left
+                    [40.7190, -74.0050], // Bottom-right
+                    [40.7220, -74.0050], // Top-right
+                    [40.7220, -74.0100]  // Top-left
+                ],
+                color: '#f59e0b' // Amber
+            },
+            {
+                name: "Hall 4",
+                coordinates: [
+                    [40.7225, -74.0100], // Bottom-left
+                    [40.7225, -74.0050], // Bottom-right
+                    [40.7255, -74.0050], // Top-right
+                    [40.7255, -74.0100]  // Top-left
+                ],
+                color: '#ef4444' // Red
+            }
+        ];
+
+        // Array to store hall polygons for bounds calculation
+        const hallPolygons = [];
+
+        // Function to create a hall polygon
+        function createHallPolygon(hall) {
+            // Create polygon with clean rectangle styling
+            const polygon = L.polygon(hall.coordinates, {
+                color: '#000000', // Black border
+                weight: 3, // Thick border
+                opacity: 1, // Full opacity for border
+                fillColor: hall.color,
+                fillOpacity: 0.6, // Semi-transparent fill
+                dashArray: null, // Solid lines for clean edges
+                lineJoin: 'miter', // Sharp corners
+                lineCap: 'butt' // Clean line caps
+            }).addTo(map);
+
+            // Calculate centroid for label positioning
+            const bounds = polygon.getBounds();
+            const center = bounds.getCenter();
+
+            // Add centered label
+            const label = L.marker(center, {
+                icon: L.divIcon({
+                    className: 'hall-label',
+                    html: hall.name,
+                    iconSize: null,
+                    iconAnchor: [0, 0] // Will be centered via CSS
+                }),
+                interactive: false // Non-interactive label
+            }).addTo(map);
+
+            // Store polygon for bounds calculation
+            hallPolygons.push(polygon);
+
+            return polygon;
+        }
+
+        // Create all hall polygons
+        halls.forEach(hall => {
+            createHallPolygon(hall);
+        });
+
+        // Fit map bounds to show all halls
+        if (hallPolygons.length > 0) {
+            const group = new L.featureGroup(hallPolygons);
+            map.fitBounds(group.getBounds(), {
+                padding: [20, 20] // Add some padding around the bounds
+            });
+        }
+
+        // Function to load GeoJSON data (for future integration)
+        function loadHallsFromGeoJSON(geoJsonData) {
+            // Clear existing halls
+            hallPolygons.forEach(polygon => {
+                map.removeLayer(polygon);
+            });
+            hallPolygons.length = 0;
+
+            // Process GeoJSON features
+            L.geoJSON(geoJsonData, {
+                style: function(feature) {
+                    return {
+                        color: '#000000',
+                        weight: 3,
+                        opacity: 1,
+                        fillColor: feature.properties.color || '#10b981',
+                        fillOpacity: 0.6,
+                        dashArray: null,
+                        lineJoin: 'miter',
+                        lineCap: 'butt'
+                    };
+                },
+                onEachFeature: function(feature, layer) {
+                    // Add label if name property exists
+                    if (feature.properties && feature.properties.name) {
+                        const bounds = layer.getBounds();
+                        const center = bounds.getCenter();
+
+                        L.marker(center, {
+                            icon: L.divIcon({
+                                className: 'hall-label',
+                                html: feature.properties.name,
+                                iconSize: null,
+                                iconAnchor: [0, 0]
+                            }),
+                            interactive: false
+                        }).addTo(map);
+                    }
+
+                    hallPolygons.push(layer);
+                }
+            }).addTo(map);
+
+            // Fit bounds to new data
+            if (hallPolygons.length > 0) {
+                const group = new L.featureGroup(hallPolygons);
+                map.fitBounds(group.getBounds(), {
+                    padding: [20, 20]
+                });
+            }
+        }
+
+        // Example usage: Uncomment and provide your GeoJSON data
+        // const geoJsonData = { "type": "FeatureCollection", "features": [...] };
+        // loadHallsFromGeoJSON(geoJsonData);
+
+        // Console log for debugging
+        console.log('ExpoFP Style Exhibition Halls loaded successfully');
+        console.log('Map center:', map.getCenter());
+        console.log('Map zoom:', map.getZoom());
+    </script>
+</body>
+</html>

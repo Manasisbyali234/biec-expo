@@ -109,6 +109,7 @@ export const floorPlanAPI = {
     layer?: number;
     state?: any;
     status?: string;
+    hall_id?: string;
   }) {
     const response = await fetch(`${API_BASE_URL}/floorplans`, {
       method: 'POST',
@@ -126,6 +127,7 @@ export const floorPlanAPI = {
     floor?: number;
     layer?: number;
     status?: string;
+    hall_id?: string;
   }) {
     const response = await fetch(`${API_BASE_URL}/floorplans/${id}`, {
       method: 'PUT',
@@ -213,6 +215,64 @@ export const publicFloorPlanAPI = {
   async getPublicSponsors() {
     const response = await fetch(`${API_BASE_URL}/public/sponsors`, {
       headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await response.json();
+    return { success: response.ok, data };
+  },
+};
+
+// Hall Management API (requires authentication)
+export const hallAPI = {
+  async createHall(hallData: {
+    name: string;
+    polygon: [number, number][];
+    color?: string;
+    event_id?: string;
+    floorplan_ids?: string[];
+    public?: boolean;
+  }) {
+    const response = await fetch(`${API_BASE_URL}/halls`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(hallData),
+    });
+    const data = await response.json();
+    return { success: response.ok, data };
+  },
+
+  async getHalls(params?: { event_id?: string }) {
+    const queryParams = new URLSearchParams();
+    if (params?.event_id) queryParams.set('event_id', params.event_id);
+    const response = await fetch(
+      `${API_BASE_URL}/halls?${queryParams}`,
+      { headers: getAuthHeaders() }
+    );
+    const data = await response.json();
+    return { success: response.ok, data };
+  },
+
+  async updateHall(hallId: string, updates: {
+    name?: string;
+    color?: string;
+    polygon?: [number, number][];
+    event_id?: string;
+    public?: boolean;
+    floorplan_ids?: string[];
+  }) {
+    const response = await fetch(`${API_BASE_URL}/halls/${hallId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(updates),
+    });
+    const data = await response.json();
+    return { success: response.ok, data };
+  },
+
+  async detectHallsFromUpload(filename: string) {
+    const response = await fetch(`${API_BASE_URL}/detect-halls-from-upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename }),
     });
     const data = await response.json();
     return { success: response.ok, data };
