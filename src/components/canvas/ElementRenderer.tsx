@@ -140,6 +140,17 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
       return;
     }
     
+    // Check for hall polygon click FIRST
+    if (element.type === 'shape' && element.customProperties?.isDetectedHall) {
+      console.log('Hall polygon clicked:', element.customProperties.hallId);
+      const hallId = element.customProperties.hallId;
+      const hallName = element.customProperties.hallName;
+      window.dispatchEvent(new CustomEvent('hall-polygon-click', { 
+        detail: { hallId, hallName } 
+      }));
+      return;
+    }
+    
     // Check for booth click to detect subsections
     if (element.type === 'booth' && !element.customProperties?.isSubsection) {
       window.dispatchEvent(new CustomEvent('booth-click', { detail: element }));
@@ -418,11 +429,14 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
             <Line
               points={shape.points || []}
               closed={true}
-              fill={shape.fill}
-              stroke={shape.stroke}
-              strokeWidth={shape.strokeWidth}
+              fill={shape.fill || 'rgba(255,165,0,0.3)'}
+              stroke={shape.stroke || '#FF6B35'}
+              strokeWidth={Math.max(shape.strokeWidth || 2, 3)}
               lineCap="round"
               lineJoin="round"
+              listening={true}
+              perfectDrawEnabled={false}
+              hitStrokeWidth={20}
             />
             {shape.customProperties?.hallName && shape.width > 50 && shape.height > 30 && (
               <Text
@@ -435,6 +449,7 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
                 fill="#333"
                 align="center"
                 width={shape.width}
+                listening={false}
               />
             )}
           </>
@@ -821,7 +836,7 @@ export const ElementRenderer: React.FC<ElementRendererProps> = ({
       // Change cursor based on mode and element type
       style={{
         cursor: viewerMode !== 'editor' 
-          ? (element.type === 'booth' ? 'pointer' : 'default')
+          ? (element.type === 'booth' || (element.type === 'shape' && element.customProperties?.isDetectedHall) ? 'pointer' : 'default')
           : 'move'
       }}
     >

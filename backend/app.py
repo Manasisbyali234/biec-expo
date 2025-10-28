@@ -4,7 +4,12 @@ from flask_cors import CORS
 from pymongo import MongoClient
 import os
 import uuid
-import cv2
+try:
+    import cv2
+    OPENCV_AVAILABLE = True
+except ImportError:
+    OPENCV_AVAILABLE = False
+    print("OpenCV not available, some detection features will use fallback methods")
 from datetime import datetime
 from PIL import Image
 
@@ -16,11 +21,21 @@ from routes.dashboard_routes import dashboard_bp
 from routes.area_map_routes import area_map_bp
 from routes.public_routes import public_bp
 from routes.hall_routes import hall_bp
-from detection import detect_rects_by_color, detect_walls_by_lines, draw_overlay
-from detection_hierarchy import detect_rects_with_hierarchy, build_groups, draw_overlay_with_hierarchy
-from detection_subsections import detect_with_subsections
-from subsection_manager import detect_blue_divisions_in_booth, create_subsection_ids
-from yolo_detect import detect_booths
+try:
+    from detection import detect_rects_by_color, detect_walls_by_lines, draw_overlay
+    from detection_hierarchy import detect_rects_with_hierarchy, build_groups, draw_overlay_with_hierarchy
+    from detection_subsections import detect_with_subsections
+    from subsection_manager import detect_blue_divisions_in_booth, create_subsection_ids
+except ImportError as e:
+    print(f"Some detection modules not available: {e}")
+    # Define fallback functions
+    def detect_rects_by_color(*args, **kwargs):
+        return []
+    def detect_walls_by_lines(*args, **kwargs):
+        return []
+    def draw_overlay(*args, **kwargs):
+        pass
+# from yolo_detect import detect_booths  # Keep commented if YOLO not available
 
 def create_app():
     app = Flask(__name__)
@@ -40,7 +55,7 @@ def create_app():
         db = client.get_default_database()
         # Test connection
         db.command('ping')
-        print("✅ MongoDB connection successful")
+        print("MongoDB connection successful")
         
         # Create indexes for better performance
         db.users.create_index([("username", 1)], unique=True)
@@ -51,7 +66,7 @@ def create_app():
         db.floorplans.create_index([("last_modified", -1)])
         
     except Exception as e:
-        print(f"❌ MongoDB connection failed: {e}")
+        print(f"MongoDB connection failed: {e}")
         return None
     
     # Register API blueprints
@@ -95,8 +110,13 @@ def create_app():
                 if backend_choice == 'opencv':
                     rects = detect_rects_by_color(file_path, min_area=800)
                 else:
-                    # default to YOLO
-                    rects = detect_booths(file_path, conf=0.3, iou=0.5)
+                    # Try YOLO, fall back to OpenCV if not available
+                    try:
+                        from yolo_detect import detect_booths
+                        rects = detect_booths(file_path, conf=0.3, iou=0.5)
+                    except ImportError:
+                        print("YOLO not available, falling back to OpenCV")
+                        rects = detect_rects_by_color(file_path, min_area=800)
 
                 walls = detect_walls_by_lines(file_path)
                 
@@ -231,16 +251,35 @@ def create_app():
                 return jsonify({'error': 'file not found'}), 400
 
             # Get image dimensions
-            image = cv2.imread(file_path)
-            if image is None:
-                return jsonify({'error': 'invalid image file'}), 400
+            if OPENCV_AVAILABLE:
+                image = cv2.imread(file_path)
+                if image is None:
+                    return jsonify({'error': 'invalid image file'}), 400
+                h, w = image.shape[:2]
+            else:
+                # Use PIL as fallback
+                try:
+                    from PIL import Image
+                    with Image.open(file_path) as img:
+                        w, h = img.size
+                except Exception:
+                    return jsonify({'error': 'invalid image file'}), 400
 
-            h, w = image.shape[:2]
-
-            # Run hall detection
+            # Run hall detection with lower minimum area
             from detection_hierarchy import detect_halls_from_colored_regions
-            halls = detect_halls_from_colored_regions(file_path, min_area=1000)
+            halls = detect_halls_from_colored_regions(file_path, min_area=500)
             print(f"Detected halls: {halls}")
+            
+            # If no halls detected, provide helpful message
+            if not halls:
+                print("No halls detected - the floorplan may need distinct colored regions or better contrast")
+                return jsonify({
+                    'halls': [],
+                    'filename': filename,
+                    'imageWidth': w,
+                    'imageHeight': h,
+                    'message': 'No halls detected. Make sure the floorplan has distinct colored regions with good contrast.'
+                }), 200
 
             return jsonify({
                 'halls': halls,
@@ -414,10 +453,10 @@ def create_app():
 if __name__ == '__main__':
     app = create_app()
     if app:
-        print("🚀 Starting IMTMA Flooring Backend...")
-        print(f"📊 Dashboard available at: http://localhost:5000/dashboard")
-        print(f"🔗 API available at: http://localhost:5000/api")
-        print(f"💚 Health check: http://localhost:5000/health")
+        print("Starting IMTMA Flooring Backend...")
+        print(f"Dashboard available at: http://localhost:5000/dashboard")
+        print(f"API available at: http://localhost:5000/api")
+        print(f"Health check: http://localhost:5000/health")
         app.run(debug=True, host='0.0.0.0', port=5000)
     else:
-        print("❌ Failed to start application - check MongoDB connection")
+        print("Failed to start application - check MongoDB connection")

@@ -42,6 +42,8 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
   useEffect(() => {
     if (!containerRef.current) return;
     
+    setIsLoading(true);
+    
     // Basic Three.js setup
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -54,7 +56,7 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
       0.1,
       2000
     );
-    camera.position.set(0, 600, 800); // Better overview angle
+    camera.position.set(0, 300, 400);
     
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -85,9 +87,9 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05; // Smoother controls
-    controls.maxPolarAngle = Math.PI / 2.2; // Limit vertical rotation
-    controls.minDistance = 200;
-    controls.maxDistance = 1500;
+    controls.maxPolarAngle = Math.PI / 2.2;
+    controls.minDistance = 100;
+    controls.maxDistance = 800;
     
     // ExpofP-style lighting setup
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
@@ -120,9 +122,9 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     fillLight.position.set(-300, 300, 400);
     scene.add(fillLight);
     
-    // Floor sized to match canvas dimensions for correct alignment
-    const floorWidth = Math.max(canvasSize?.width || 2000, 10);
-    const floorHeight = Math.max(canvasSize?.height || 1500, 10);
+    // Smaller floor for better view
+    const floorWidth = 600;
+    const floorHeight = 400;
     const floorGeometry = new THREE.PlaneGeometry(floorWidth, floorHeight);
     const floorMaterial = new THREE.MeshStandardMaterial({ 
       color: 0xf7fafc,
@@ -134,9 +136,9 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     floor.receiveShadow = true;
     scene.add(floor);
     
-    // Grid helper sized to canvas
-    const gridHelper = new THREE.GridHelper(Math.max(floorWidth, 10), 120, 0xe2e8f0, 0xedf2f7);
-    gridHelper.material.opacity = 0.3 as any;
+    // Grid helper
+    const gridHelper = new THREE.GridHelper(600, 20, 0xe2e8f0, 0xedf2f7);
+    gridHelper.material.opacity = 0.5 as any;
     (gridHelper.material as any).transparent = true;
     scene.add(gridHelper);
     
@@ -173,6 +175,8 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
       
       return color;
     };
+    
+
     
     // Create 3D elements
     sortedElements.forEach((element) => {
@@ -501,6 +505,8 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     // Store booth positions
     setBoothPositions(positions);
     
+    console.log('3D Scene created with', sortedElements.length, 'elements');
+    
     // Handle click events
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
@@ -618,7 +624,11 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     };
     
     animate();
-    setIsLoading(false);
+    
+    // Set loading to false after a short delay to ensure everything is rendered
+    setTimeout(() => {
+      setIsLoading(false);
+    }, 100);
     
     // Update path visualization when path points change
     if (pathPoints.length > 0) {
@@ -637,8 +647,9 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
       
       // Dispose resources
       renderer.dispose();
+      if (ro) ro.disconnect();
     };
-  }, [elements, onBoothClick, pathMode, handleBoothSelect, selectedBoothId]);
+  }, [elements, onBoothClick, pathMode, handleBoothSelect, selectedBoothId, canvasSize]);
   
   // Effect to update path visualization when path points change
   useEffect(() => {
@@ -684,6 +695,8 @@ export const ViewMode3D: React.FC<ViewMode3DProps> = ({ onBoothClick, selectedBo
     />;
   }
   
+
+
   return (
     <div ref={containerRef} className="w-full h-full relative">
       {isLoading && (

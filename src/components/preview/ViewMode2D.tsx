@@ -63,7 +63,18 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
   
   // Auto-center and fit elements once on mount
   useEffect(() => {
-    if (!elements || elements.length === 0 || stageSize.width === 0 || stageSize.height === 0) return;
+    if (stageSize.width === 0 || stageSize.height === 0) return;
+    
+    // Always set initial zoom and position
+    setZoom(0.5);
+    setOffset(
+      (stageSize.width - canvasSize.width * 0.5) / 2,
+      (stageSize.height - canvasSize.height * 0.5) / 2
+    );
+    
+    if (!elements || elements.length === 0) {
+      return;
+    }
 
     // Compute bounding box of elements
     const minX = Math.min(...elements.map(e => e.x));
@@ -86,7 +97,7 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
 
     setZoom(newZoom);
     setOffset(newOffsetX, newOffsetY);
-  }, [elements, stageSize.width, stageSize.height, setZoom, setOffset]);
+  }, [elements, stageSize.width, stageSize.height, setZoom, setOffset, canvasSize.width, canvasSize.height]);
   // Handle booth clicks in viewer mode
   useEffect(() => {
     const handleBoothViewerClick = (e: CustomEvent) => {
@@ -198,6 +209,8 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
     setOffset(e.target.x(), e.target.y());
   };
 
+
+
   return (
     <div ref={containerRef} className="w-full h-full overflow-hidden canvas-area" style={{ position: 'relative' }}>
 
@@ -226,8 +239,6 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
               strokeWidth={1}
             />
 
-            {/* Background image removed - only showing polygons */}
-            
             {/* Grid */}
             {grid.enabled && (
               <CanvasGrid
@@ -243,35 +254,22 @@ export const ViewMode2D: React.FC<ViewMode2DProps> = ({ onBoothClick, selectedBo
           {/* Main Elements Layer */}
           <Layer>
             {/* Elements */}
-            <Group
-              x={offset.x}
-              y={offset.y}
-              scaleX={zoom}
-              scaleY={zoom}
-            >
-              {elements
-                .sort((a, b) => a.layer - b.layer)
-                .map(element => {
-                  // Debug logging for image elements
-                  if (element.type === 'image') {
-                    console.log('Rendering image element:', element);
-                  }
-                  return (
-                    <ElementRenderer
-                      key={element.id}
-                      element={element}
-                      isSelected={element.id === selectedBoothId}
-                      snapToGrid={false}
-                      gridSize={grid.size}
-                    />
-                  );
-                })}
+            {elements
+              .sort((a, b) => a.layer - b.layer)
+              .map(element => (
+                <ElementRenderer
+                  key={element.id}
+                  element={element}
+                  isSelected={element.id === selectedBoothId}
+                  snapToGrid={false}
+                  gridSize={grid.size}
+                />
+              ))}
                 
-              {/* Path Renderer */}
-              {pathMode && pathPoints.length > 0 && (
-                <PathRenderer pathPoints={pathPoints} />
-              )}
-            </Group>
+            {/* Path Renderer */}
+            {pathMode && pathPoints.length > 0 && (
+              <PathRenderer pathPoints={pathPoints} />
+            )}
           </Layer>
         </Stage>
       )}

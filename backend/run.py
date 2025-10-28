@@ -16,11 +16,11 @@ if __name__ == '__main__':
     # Create and run the Flask app
     app = create_app()
     if app:
-        print("🚀 Starting IMTMA Flooring Backend Server...")
-        print(f"📊 Dashboard: http://localhost:5000/dashboard")
-        print(f"🔗 API: http://localhost:5000/api")
-        print(f"💚 Health Check: http://localhost:5000/health")
-        print("📝 Press Ctrl+C to stop the server")
+        print("Starting IMTMA Flooring Backend Server...")
+        print(f"Dashboard: http://localhost:5000/dashboard")
+        print(f"API: http://localhost:5000/api")
+        print(f"Health Check: http://localhost:5000/health")
+        print("Press Ctrl+C to stop the server")
         
         try:
             app.run(
@@ -30,8 +30,8 @@ if __name__ == '__main__':
                 use_reloader=True
             )
         except KeyboardInterrupt:
-            print("\n👋 Server stopped by user")
+            print("\nServer stopped by user")
     else:
-        print("❌ Failed to start application")
-        print("🔍 Please check your MongoDB connection and configuration")
+        print("Failed to start application")
+        print("Please check your MongoDB connection and configuration")
         sys.exit(1)

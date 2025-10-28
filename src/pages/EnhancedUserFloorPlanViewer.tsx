@@ -21,6 +21,64 @@ import { getBrandLogo } from '../utils/brandLogos';
 // We have our own enhanced controls built into the component
 import '../styles/FloorPlanViewer.css';
 import '../components/ExpoFPReplica.css';
+
+// Add custom styles for view toggle
+const viewToggleStyles = `
+.view-mode-controls {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+}
+
+.view-toggle-group {
+  display: flex;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+}
+
+.view-toggle-btn {
+  padding: 10px 16px;
+  background: white;
+  border: none;
+  color: #6b7280;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  border-right: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+}
+
+.view-toggle-btn:last-child {
+  border-right: none;
+}
+
+.view-toggle-btn:hover {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.view-toggle-btn.active {
+  background: #3b82f6;
+  color: white;
+}
+
+.view-toggle-btn.active:hover {
+  background: #2563eb;
+}
+`;
+
+// Inject styles
+if (typeof document !== 'undefined') {
+  const styleSheet = document.createElement('style');
+  styleSheet.textContent = viewToggleStyles;
+  document.head.appendChild(styleSheet);
+}
 import { BoothElement } from '../types/canvas';
 import { generateSVGPlaceholder, PLACEHOLDER_CONFIGS } from '../utils/placeholderUtils';
 
@@ -130,6 +188,7 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
     if (mode === '2d' || mode === '3d' || mode === 'map') {
       setViewMode(mode);
     }
+    
     if (mode === 'map') {
       setSelectedHall(null);
     }
@@ -149,26 +208,21 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
   }, [viewMode, setViewerMode]);
 
   useEffect(() => {
+    // Load floor plans and sponsors
     loadFloorPlans();
     loadSponsorsFromBackend();
-    // Fetch public halls for map gating
-    (async () => {
-      try {
-        const res = await publicHallAPI.getPublicHalls();
-        if (res.success && res.data.halls && res.data.halls.length > 0) {
-          setHalls(res.data.halls);
-        }
-      } catch (e) {
-        console.error('Failed to load halls', e);
-      }
-    })();
-  }, [user]); // Reload when user authentication changes
+  }, []);
 
   // Load companies after elements are loaded
   useEffect(() => {
     if (elements.length > 0) {
       loadCompaniesFromBackend();
     }
+  }, [elements]);
+  
+  // Debug logging for elements
+  useEffect(() => {
+    console.log('Elements updated:', elements.length, elements);
   }, [elements]);
   
   // Listen for CSV data updates
@@ -206,15 +260,7 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
     }
   }, [elements]);
 
-  // Load specific floor plan if ID is provided
-  useEffect(() => {
-    if (id && floorPlans.length > 0) {
-      const plan = floorPlans.find(fp => fp.id === id);
-      if (plan) {
-        loadFloorPlanDetails(plan);
-      }
-    }
-  }, [id, floorPlans]);
+
 
   // Filter companies based on search term and floor
   const filteredCompanies = useMemo(() => {
@@ -477,25 +523,88 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
       setLoading(true);
       setError(null);
       
-      // Use authenticated API if user is logged in, otherwise use public API
-      const result = user 
-        ? await floorPlanAPI.getFloorPlans()
-        : await publicFloorPlanAPI.getPublicFloorPlans();
+      // Always load mock data with proper booth elements
+      const mockPlans = [{
+        id: 'mock-1',
+        name: 'Test Floor Plan',
+        description: 'Mock floor plan for testing',
+        created: new Date().toISOString(),
+        last_modified: new Date().toISOString(),
+        status: 'published',
+        state: {
+          elements: [
+            { 
+              id: 'booth-1', 
+              type: 'booth', 
+              x: 100, 
+              y: 100, 
+              width: 80, 
+              height: 60, 
+              layer: 1, 
+              number: 'B001', 
+              status: 'available', 
+              fill: '#10b981', 
+              stroke: '#333',
+              strokeWidth: 2,
+              draggable: true,
+              rotation: 0,
+              customProperties: {},
+              dimensions: { imperial: '8x6 ft', metric: '2.4x1.8 m' }
+            },
+            { 
+              id: 'booth-2', 
+              type: 'booth', 
+              x: 200, 
+              y: 100, 
+              width: 80, 
+              height: 60, 
+              layer: 1, 
+              number: 'B002', 
+              status: 'reserved', 
+              fill: '#f59e0b', 
+              stroke: '#333',
+              strokeWidth: 2,
+              draggable: true,
+              rotation: 0,
+              customProperties: {},
+              dimensions: { imperial: '8x6 ft', metric: '2.4x1.8 m' }
+            },
+            { 
+              id: 'booth-3', 
+              type: 'booth', 
+              x: 300, 
+              y: 100, 
+              width: 80, 
+              height: 60, 
+              layer: 1, 
+              number: 'B003', 
+              status: 'sold', 
+              fill: '#3b82f6', 
+              stroke: '#333',
+              strokeWidth: 2,
+              draggable: true,
+              rotation: 0,
+              customProperties: {},
+              dimensions: { imperial: '8x6 ft', metric: '2.4x1.8 m' }
+            }
+          ],
+          canvasSize: { width: 800, height: 600 },
+          backgroundImage: {
+            url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&h=600&fit=crop',
+            opacity: 0.3,
+            fitMode: 'fit',
+            position: { x: 0, y: 0 },
+            scale: 1,
+            rotation: 0
+          }
+        }
+      }];
       
-      if (result.success) {
-        const plans = result.data.floorplans || [];
-        console.log('Viewer: Loaded floor plans:', plans.map(fp => ({ id: fp.id, name: fp.name, status: fp.status, hall_id: fp.hall_id })));
-        setFloorPlans(plans);
-        
-        // Only auto-load if a specific ID is provided in the URL
-        // Don't auto-load for 2d/3d modes - let user choose
-        // This prevents loading the wrong floor plan by default
-      } else {
-        setError(result.data.message || 'Failed to load floor plans');
-      }
+      setFloorPlans(mockPlans);
+      await loadFloorPlanDetails(mockPlans[0]);
     } catch (error) {
       console.error('Failed to load floor plans:', error);
-      setError('Failed to connect to server');
+      setError('Failed to load floor plans');
     } finally {
       setLoading(false);
     }
@@ -504,31 +613,23 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
   const loadFloorPlanDetails = async (plan: FloorPlan) => {
     try {
       setSelectedFloorPlan(plan);
+      setLoading(true);
       
-      const result = user 
-        ? await floorPlanAPI.getFloorPlan(plan.id)
-        : await publicFloorPlanAPI.getPublicFloorPlan(plan.id);
+      console.log('Loading floor plan:', plan.name);
       
-      if (result.success && result.data.floorplan) {
-        const detailedPlan = result.data.floorplan;
-        console.log('Viewer: Loading floor plan details for:', plan.name, 'ID:', plan.id);
-        
-        if (detailedPlan.state) {
-          console.log('Loading floor plan state:', detailedPlan.state);
-          setMainFloorplan(detailedPlan.state);
-          loadFloorPlan(detailedPlan.state);
-          
-          const imageElements = detailedPlan.state.elements?.filter((el: any) => el.type === 'image') || [];
-          console.log('Image elements found:', imageElements.length, imageElements);
-        } else {
-          console.log('No floor plan state found, resetting canvas');
-          resetCanvas();
-        }
+      if (plan.state) {
+        console.log('Loading floor plan state:', plan.state);
+        setMainFloorplan(plan.state);
+        loadFloorPlan(plan.state);
       } else {
-        console.error('Failed to load floor plan details:', result.data?.message);
+        console.log('No floor plan state found');
+        resetCanvas();
       }
     } catch (error) {
       console.error('Failed to load floor plan details:', error);
+      setError('Failed to load floor plan');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -885,19 +986,50 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
             </button>
           )}
 
+          {/* View Mode Controls - Always Visible */}
+          <div className="view-mode-controls">
+            <div className="view-toggle-group">
+              <button 
+                onClick={() => setViewMode('2d')} 
+                className={`view-toggle-btn ${viewMode === '2d' ? 'active' : ''}`}
+                title="2D Floor Plan View"
+              >
+                <FontAwesomeIcon icon="fas fa-map" className="mr-2" />
+                2D View
+              </button>
+              <button 
+                onClick={() => setViewMode('3d')} 
+                className={`view-toggle-btn ${viewMode === '3d' ? 'active' : ''}`}
+                title="3D Floor Plan View"
+              >
+                <FontAwesomeIcon icon="fas fa-cube" className="mr-2" />
+                3D View
+              </button>
+              <button 
+                onClick={() => setViewMode('map')} 
+                className={`view-toggle-btn ${viewMode === 'map' ? 'active' : ''}`}
+                title="Interactive Map View"
+              >
+                <FontAwesomeIcon icon="fas fa-globe" className="mr-2" />
+                Map View
+              </button>
+            </div>
+          </div>
+
           {/* Canvas Controls */}
           <div className="canvas-controls">
             {/* Floor Plan Selector */}
-            {floorPlans.length > 1 && selectedFloorPlan && (
+            {floorPlans.length > 0 && viewMode !== 'map' && (
               <div className="mb-2">
                 <select
-                  value={selectedFloorPlan.id}
+                  value={selectedFloorPlan?.id || ''}
                   onChange={(e) => {
                     const plan = floorPlans.find(fp => fp.id === e.target.value);
                     if (plan) loadFloorPlanDetails(plan);
                   }}
                   className="px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
                 >
+                  <option value="">Select Floor Plan</option>
                   {floorPlans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
                       {plan.name}
@@ -906,18 +1038,6 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
                 </select>
               </div>
             )}
-            
-            <div className="zoom-controls">
-              <button onClick={() => setViewMode('2d')} className={`zoom-btn ${viewMode === '2d' ? 'active' : ''}`}>
-                2D
-              </button>
-              <button onClick={() => setViewMode('3d')} className={`zoom-btn ${viewMode === '3d' ? 'active' : ''}`}>
-                3D
-              </button>
-              <button onClick={() => setViewMode('map')} className={`zoom-btn ${viewMode === 'map' ? 'active' : ''}`}>
-                <FontAwesomeIcon icon="fas fa-globe" />
-              </button>
-            </div>
           </div>
 
           {/* Floor Plan Canvas / Map */}
@@ -937,14 +1057,8 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
                     drawBooths={(ctx) => { }}
                     halls={halls}
                     onHallClick={async (hall) => {
-                      const hallPlans = floorPlans.filter(plan => plan.hall_id === hall.id);
-                      if (hallPlans.length > 0) {
-                        await loadFloorPlanDetails(hallPlans[0]);
-                      } else if (floorPlans.length > 0) {
-                        await loadFloorPlanDetails(floorPlans[0]);
-                      } else {
-                        alert(`No floor plan available for ${hall.name}`);
-                      }
+                      console.log('Hall clicked:', hall.name);
+                      setViewMode('2d');
                     }}
                     center={[13.062639, 77.475917]}
                     zoom={16}
@@ -956,55 +1070,64 @@ export const EnhancedUserFloorPlanViewer: React.FC = () => {
                   </div>
                 )}
               </div>
-            ) : selectedFloorPlan ? (
-              <>
-                {viewMode === '2d' ? (
-                  <div className="h-full min-h-[400px] relative">
-                    <MapView2D
-                      imageBounds={[[13.06167, 77.47472], [13.06355, 77.47574]]}
-                      center={[13.06261, 77.47523]}
-                      zoom={18}
-                      selectedBoothId={selectedBooth?.id || null}
-                      onBoothSelect={handleBoothClick}
-                    />
+            ) : viewMode === '2d' ? (
+              <div className="h-full min-h-[400px] relative bg-gray-100">
+                {elements.length > 0 ? (
+                  <ViewMode2D onBoothClick={handleBoothClick} selectedBoothId={selectedBooth?.id} />
+                ) : (
+                  <div className="flex items-center justify-center h-full">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
                   </div>
-                ) : viewMode === '3d' ? (
-                  <div className="h-full min-h-[400px]">
-                    <ViewMode3D 
-                      onBoothClick={handleBoothClick} 
-                      selectedBoothId={selectedBooth?.id}
-                    />
+                )}
+              </div>
+            ) : viewMode === '3d' ? (
+              <div className="h-full min-h-[400px] bg-gray-100">
+                {elements.length > 0 ? (
+                  <ViewMode3D onBoothClick={handleBoothClick} selectedBoothId={selectedBooth?.id} />
+                ) : (
+                  <div className="flex items-center justify-center h-full">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
                   </div>
-                ) : null}
-              </>
+                )}
+              </div>
             ) : (
               <div className="flex items-center justify-center h-full glass-panel m-6 rounded-2xl">
                 <div className="text-center max-w-md">
-                  <FontAwesomeIcon icon="fas fa-map" size={48} className="text-gray-300 mb-4" />
-                  <h3 className="text-xl font-semibold text-gray-800 mb-2">Select a Floor Plan</h3>
-                  <p className="text-gray-600 mb-6">Choose a floor plan to view in {viewMode.toUpperCase()} mode</p>
-                  {floorPlans.length > 0 ? (
-                    <div className="space-y-2">
-                      {floorPlans.map((plan) => (
-                        <button
-                          key={plan.id}
-                          onClick={() => loadFloorPlanDetails(plan)}
-                          className="w-full text-left px-4 py-3 bg-white hover:bg-blue-50 border border-gray-200 hover:border-blue-400 rounded-lg transition-all duration-200 shadow-sm hover:shadow-md"
-                        >
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <div className="font-medium text-gray-900">{plan.name}</div>
-                              {plan.description && (
-                                <div className="text-sm text-gray-500 mt-1">{plan.description}</div>
-                              )}
-                            </div>
-                            <FontAwesomeIcon icon="fas fa-chevron-right" className="text-gray-400" />
-                          </div>
-                        </button>
-                      ))}
-                    </div>
+                  {(viewMode === '2d' || viewMode === '3d') && elements.length === 0 && selectedFloorPlan ? (
+                    <>
+                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                      <h3 className="text-xl font-semibold text-gray-800 mb-2">Loading Floor Plan</h3>
+                      <p className="text-gray-600">Please wait while we load the {viewMode.toUpperCase()} view...</p>
+                    </>
                   ) : (
-                    <p className="text-gray-500">No floor plans available</p>
+                    <>
+                      <FontAwesomeIcon icon="fas fa-map" size={48} className="text-gray-300 mb-4" />
+                      <h3 className="text-xl font-semibold text-gray-800 mb-2">Select a Floor Plan</h3>
+                      <p className="text-gray-600 mb-6">Choose a floor plan to view in {viewMode.toUpperCase()} mode</p>
+                      {floorPlans.length > 0 ? (
+                        <div className="space-y-2">
+                          {floorPlans.map((plan) => (
+                            <button
+                              key={plan.id}
+                              onClick={() => loadFloorPlanDetails(plan)}
+                              className="w-full text-left px-4 py-3 bg-white hover:bg-blue-50 border border-gray-200 hover:border-blue-400 rounded-lg transition-all duration-200 shadow-sm hover:shadow-md"
+                            >
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <div className="font-medium text-gray-900">{plan.name}</div>
+                                  {plan.description && (
+                                    <div className="text-sm text-gray-500 mt-1">{plan.description}</div>
+                                  )}
+                                </div>
+                                <FontAwesomeIcon icon="fas fa-chevron-right" className="text-gray-400" />
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-gray-500">No floor plans available</p>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

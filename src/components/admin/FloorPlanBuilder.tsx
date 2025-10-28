@@ -170,6 +170,18 @@ export const FloorPlanBuilder: React.FC = () => {
     } else if (id) {
       loadExistingFloorPlan(id);
     }
+
+    // Add event listener for hall polygon clicks
+    const handleHallPolygonClick = (e: CustomEvent) => {
+      const { hallId, hallName } = e.detail;
+      handleHallSelect(hallId, hallName);
+    };
+
+    window.addEventListener('hall-polygon-click', handleHallPolygonClick as EventListener);
+    
+    return () => {
+      window.removeEventListener('hall-polygon-click', handleHallPolygonClick as EventListener);
+    };
   }, [id, resetCanvas]);
 
   const handleHallsDetected = (detectedHalls: any[]) => {
@@ -1421,31 +1433,46 @@ export const FloorPlanBuilder: React.FC = () => {
                   )}
                 </div>
 
-                {/* Color Controls */}
-                {(selectedBoothId || selectedEditingHallId) && (
-                  <div className="space-y-3">
-                    <h4 className="text-xs font-medium text-gray-700 uppercase tracking-wide">Color</h4>
-                    <div className="grid grid-cols-4 gap-2">
-                      {['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#f97316'].map(color => (
-                        <button
-                          key={color}
-                          onClick={() => selectedBoothId ? updateBoothColor(color) : updateHallColor(color)}
-                          className={`w-8 h-8 rounded border-2 ${
-                            (selectedBoothId && boothColor === color) ? 'border-gray-800' : 'border-gray-300'
-                          }`}
-                          style={{ backgroundColor: color }}
-                          title={`Set color to ${color}`}
-                        />
-                      ))}
-                    </div>
-                    <input
-                      type="color"
-                      value={selectedBoothId ? boothColor : halls.find(h => h.id === selectedEditingHallId)?.color || '#1d4ed8'}
-                      onChange={(e) => selectedBoothId ? updateBoothColor(e.target.value) : updateHallColor(e.target.value)}
-                      className="w-full h-8 border border-gray-300 rounded"
-                    />
+                {/* Upload Images */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-medium text-gray-700 uppercase tracking-wide">Upload Images</h4>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[1, 2, 3, 4].map(index => (
+                      <button
+                        key={index}
+                        onClick={() => {
+                          const input = document.createElement('input');
+                          input.type = 'file';
+                          input.accept = 'image/*';
+                          input.onchange = (e) => {
+                            const file = (e.target as HTMLInputElement).files?.[0];
+                            if (file) {
+                              const reader = new FileReader();
+                              reader.onload = (event) => {
+                                const imageUrl = event.target?.result as string;
+                                setBackgroundImage({
+                                  url: imageUrl,
+                                  opacity: 1,
+                                  fitMode: 'fit',
+                                  locked: false,
+                                  position: { x: 0, y: 0 },
+                                  scale: 1,
+                                  rotation: 0
+                                });
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                          };
+                          input.click();
+                        }}
+                        className="w-8 h-8 rounded border-2 border-gray-300 hover:border-gray-500 cursor-pointer flex items-center justify-center bg-gray-100 transition-colors hover:bg-gray-200"
+                        title="Click to upload image"
+                      >
+                        <FontAwesomeIcon icon="fas fa-upload" size={10} className="text-gray-600" />
+                      </button>
+                    ))}
                   </div>
-                )}
+                </div>
 
                 {/* Size Controls - Only for booths */}
                 {selectedBoothId && (
